@@ -15,9 +15,32 @@ import extract from 'extract-zip';
 const execPromise = promisify(exec);
 
 // =======================================================================
-// LÓGICA DO MODO 'CRIAR' (AGORA COMO UMA FUNÇÃO AUXILIAR)
+// NOVA FUNÇÃO: VERIFICAÇÃO DE AMBIENTE DOCKER
+// =======================================================================
+async function verifyDockerEnvironment(context: IExecuteFunctions): Promise<void> {
+	try {
+		// 1. Verifica se o comando 'docker' existe
+		await execPromise('docker --version');
+	} catch (error) {
+		// Se falhar, o Docker CLI não está instalado ou não está no PATH
+		throw new NodeOperationError(context.getNode(), 'ERRO DE AMBIENTE: O comando "docker" não foi encontrado.\n\nSe o seu n8n está rodando em um contêiner Docker, peça ao seu administrador para recriar o contêiner do n8n usando um Dockerfile customizado para instalar o Docker CLI e mapear o Docker Socket.\n\nExemplo de Dockerfile:\nFROM n8nio/n8n:latest\nUSER root\nRUN apk add --no-cache docker-cli\nUSER node\n\nComando de execução sugerido:\ndocker run ... -v /var/run/docker.sock:/var/run/docker.sock ...');
+	}
+
+	try {
+		// 2. Verifica se o Docker Socket está acessível
+		await fs.stat('/var/run/docker.sock');
+	} catch (error) {
+		// Se falhar, o socket não foi montado no contêiner
+		throw new NodeOperationError(context.getNode(), 'ERRO DE AMBIENTE: O Docker CLI foi encontrado, mas não consegue se conectar ao motor do Docker.\n\nSe o seu n8n está rodando em um contêiner Docker, peça ao seu administrador para garantir que o Docker Socket do servidor está sendo compartilhado com o contêiner do n8n.\n\nAdicione a seguinte flag ao comando `docker run`:\n-v /var/run/docker.sock:/var/run/docker.sock');
+	}
+}
+
+
+// =======================================================================
+// LÓGICA DO MODO 'CRIAR'
 // =======================================================================
 async function executeCreateMode(context: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+	await verifyDockerEnvironment(context); // Executa a verificação
 	const items = context.getInputData();
 	const returnData: INodeExecutionData[] = [];
 
@@ -88,9 +111,10 @@ CMD ["npm", "start"]
 }
 
 // =======================================================================
-// LÓGICA DO MODO 'GERENCIAR' (AGORA COMO UMA FUNÇÃO AUXILIAR)
+// LÓGICA DO MODO 'GERENCIAR'
 // =======================================================================
 async function executeManageMode(context: IExecuteFunctions): Promise<INodeExecutionData[][]> {
+	await verifyDockerEnvironment(context); // Executa a verificação
 	const operation = context.getNodeParameter('manageOperation', 0) as string;
 
 	if (operation === 'list') {
@@ -273,12 +297,10 @@ export class HostWebsite implements INodeType {
 		const mode = this.getNodeParameter('mode', 0) as string;
 
 		if (mode === 'create') {
-			// Agora chamamos a função auxiliar, passando o contexto 'this'
 			return executeCreateMode(this);
 		}
 
 		if (mode === 'manage') {
-			// E aqui também
 			return executeManageMode(this);
 		}
 

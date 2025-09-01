@@ -1,6 +1,6 @@
 {
     "name": "n8n-nodes-host-website",
-    "version": "0.1.0",
+    "version": "0.1.1",
     "description": "Hospeda temporariamente um site a partir de um arquivo .zip usando Docker.",
     "keywords": [
         "n8n-community-node-package"
